@@ -137,10 +137,10 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
   };
   for(const [job,name] of Object.entries(required))
     assert.ok(body(job).includes('    name: '+name),job+' 필수 검사 이름 그대로');
-  assert.match(workflow,/cron: "0 2,10,18 \* \* \*"/);
+  assert.doesNotMatch(workflow,/\n  schedule:\n/);
   assert.match(workflow,/workflow_dispatch:/);
-  assert.match(body('screen-common-a'),/runs-on: .*needs\.runner_picker\.outputs\.screen_common_a/);
-  assert.match(body('screen-common-b'),/runs-on: .*needs\.runner_picker\.outputs\.screen_common_b/);
+  assert.match(body('screen-common-a'),/runs-on: ubuntu-latest/);
+  assert.match(body('screen-common-b'),/runs-on: ubuntu-latest/);
   // #1925: 공통 검사 조합은 잡마다 하나씩 돈다 — A는 a, D는 b, B는 c. C에는 공통 검사기가 없다.
   const auditRuns=name=>body(name).match(/LT_SCREEN_AUDIT_SHARD=[abc] .*tests\/v41-screen-audit-common\.test\.mjs/g)||[];
   for(const [name,shard] of [['screen-common-a','a'],['screen-common-d','b'],['screen-common-b','c']]){
@@ -155,7 +155,7 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
   }
   assert.equal(auditRuns('screen-common-c').length,0,'C에는 공통 검사기가 없다');
   for(const key of ['c','d'])
-    assert.match(body('screen-common-'+key),new RegExp('runs-on: .*needs\\.runner_picker\\.outputs\\.screen_common_'+key));
+    assert.match(body('screen-common-'+key),/runs-on: ubuntu-latest/);
   const deps=body('preview').match(/needs: \[([^\]]+)\]/)?.[1].split(',').map(s=>s.trim());
   assert.ok(deps);
   for(const name of common)assert.ok(deps.includes(name),name+' 필수 집계 의존성');
@@ -223,7 +223,7 @@ test('#1639 실행 워크플로의 merge 판으로 화면 선택·실행기·모
     const next=tail.slice(3+name.length).search(/\n  [a-z0-9-]+:\n/);
     return next<0?tail:tail.slice(0,3+name.length+next);
   };
-  for(const job of ['screen-changes','runner_picker','deploy','preview']){
+  for(const job of ['screen-changes','deploy','preview']){
     const checkout=jobBody(job).match(/- uses: actions\/checkout@v4\n\s+with:\n\s+ref: ([^\n]+)/);
     assert.ok(checkout,job+' 체크아웃 설정');
     assert.match(checkout[1],/github\.sha/,'실행 워크플로의 merge SHA');

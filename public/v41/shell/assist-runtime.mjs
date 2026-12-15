@@ -13,6 +13,7 @@ export function createAssistRuntime(ctx) {
   let reviewEnabled = false;
   let screenContextEnabled = false;
   let findStatusSubject = null;
+let statusPromise = null;
   // 마지막 입력 방식 — 처음 여는 판의 제목 테두리를 가를 기준(도우미 모듈은 늦게 불러와 이쪽에서 미리 잰다).
   let inputModality = 'pointer';
 
@@ -110,16 +111,21 @@ export function createAssistRuntime(ctx) {
       findEnabled = false;
       reviewEnabled = false;
       screenContextEnabled = false;
-      try {
-        const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
-        const state = await fetchAiAssistStatus();
-        if (findStatusSubject === next) {
-          findEnabled = state.findEnabled === true;
-          reviewEnabled = state.reviewEnabled === true;
-          screenContextEnabled = state.screenContextEnabled === true;
-          loaded.ui.render();
-        }
-      } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
+      // #2718: 판은 상태 응답보다 먼저 열어야 한다 — 상태 조회는 바로 시작하되
+      // 빠르게 오면 기다려서 그리고, 늦으면(응답을 붙잡은 경우) 판을 먼저 연다. 도착하면 다시 그린다.
+      statusPromise = (async () => {
+        try {
+          const { fetchAiAssistStatus } = await import('../ai-assist.mjs');
+          const state = await fetchAiAssistStatus();
+          if (findStatusSubject === next) {
+            findEnabled = state.findEnabled === true;
+            reviewEnabled = state.reviewEnabled === true;
+            screenContextEnabled = state.screenContextEnabled === true;
+            loaded.ui.render();
+          }
+        } catch { /* 상태 실패는 꺼짐으로 닫는다 */ }
+      })();
+      await Promise.race([statusPromise, new Promise(resolve => setTimeout(resolve, 250))]);
     }
     return loaded;
   }

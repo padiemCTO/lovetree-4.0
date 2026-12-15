@@ -141,7 +141,9 @@ test('#2521 390 ⋯ 메뉴: AI 부탁 항목 선택 후 닫힘', {skip: SKIP, ti
     await frame.waitForFunction(() => document.querySelector('.lt-toolbar-menu .lt-assist-entry'), null, {timeout: 15000});
     await frame.locator('.lt-toolbar-more').click();
     assert.equal(await frame.locator('.lt-toolbar-menu').evaluate((menu) => menu.hidden), false, '⋯ 메뉴가 열린다');
-    assert.deepEqual((await frame.locator('.lt-toolbar-menu > button').allTextContents()).map((text) => text.trim()), ['공유', '✦AI에게 부탁하기'], '공유·AI 부탁 항목');
+    const menuItems = (await frame.locator('.lt-toolbar-menu > button').allTextContents()).map((text) => text.trim());
+    assert.deepEqual(menuItems.slice(0, 2), ['공유', '✦AI에게 부탁하기'], '공유·AI 부탁 항목');
+    assert.ok(menuItems.slice(2).every((text) => text === '뿌리로'), '그 뒤 항목은 접힌 뿌리로뿐이다: ' + menuItems.join(' | '));
     await frame.locator('.lt-toolbar-menu .lt-assist-entry').click();
     await page.waitForSelector('#assist-panel[open], #assist-panel:not([hidden])', {timeout: 15000});
     assert.equal(await frame.locator('.lt-toolbar-menu').evaluate((menu) => menu.hidden), true, '도우미 판 뒤의 ⋯ 메뉴가 닫힌다');

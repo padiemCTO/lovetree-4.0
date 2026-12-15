@@ -15,6 +15,7 @@ name: Deploy Bundle Boot Test
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/deploy-bundle-boot-test.yml'
       - '.github/scripts/deploy_bundle_boot/**'
@@ -40,6 +41,7 @@ concurrency:
 jobs:
   lovetree-api-bundle-boot:
     name: lovetree-api bundle-only boot (install.sh --apply, umask 077 source)
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

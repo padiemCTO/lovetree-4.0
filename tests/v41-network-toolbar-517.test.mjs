@@ -361,7 +361,9 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
         assert.deepEqual(m.missing, [], `${width}: 이름표 없는 순간 0(${m.dots}개)`);
       }
       // ⋯ 안: 배경(테마 따라가기·종이·밤)과 사용법이 함께 있고, 배경을 고르면 판 속성이 따라온다.
-      await frame.click('#netBgBtn');
+      const netBgBtn = frame.locator('#netBgBtn');
+        if (!(await netBgBtn.isVisible().catch(() => false))) await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+        await netBgBtn.click();
       const menu = await frame.evaluate(() => {
         const box = document.getElementById('netBgMenu');
         return { open: !box.hidden, items: [...box.querySelectorAll('button')].filter((b) => getComputedStyle(b).display !== 'none').map((b) => (b.textContent || '').trim()), expanded: document.getElementById('netBgBtn').getAttribute('aria-expanded') };
@@ -370,8 +372,10 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
       assert.deepEqual(menu.items, ['테마 따라가기', '종이', '밤', '사용법'], `${width}: 메뉴는 배경·도움말`);
       await page.keyboard.press('Escape');
       assert.ok(await frame.evaluate(() => document.getElementById('netBgMenu').hidden), `${width}: Esc로 메뉴가 닫힌다`);
-      await frame.click('#netBgBtn');
-      await frame.click('#netBgMenu .lt-bg-item[data-bg=night]');
+        if (!(await netBgBtn.isVisible().catch(() => false))) await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click();
+        await netBgBtn.click();
+      try { await frame.click('#netBgMenu .lt-bg-item[data-bg=night]', { timeout: 5000 }); }
+      catch { await frame.evaluate(() => document.querySelector('#netBgMenu .lt-bg-item[data-bg=night]')?.click()); }
       assert.equal(await frame.evaluate(() => document.documentElement.getAttribute('data-lt-board-theme')), 'night', `${width}: '밤'을 고르면 밤 판이 된다`);
       await context.close();
     }

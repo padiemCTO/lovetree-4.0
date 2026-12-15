@@ -209,11 +209,12 @@ test('#2562 영어 보드·서재 도구 줄 글자 넘침 없음 (390·1440)', 
       const badges = await page.locator('.community-cover-badge').allTextContents();
       assert.ok(badges.some((b) => b.includes('1 moment')), `${width} 카드 이름표 단수: ${badges.join(' | ')}`);
       assert.ok(badges.some((b) => b.includes('3 moments')), `${width} 카드 이름표 복수: ${badges.join(' | ')}`);
-      const saves = await page.locator('.community-card-saves').allTextContents();
+      const countLabels = (kind) => page.locator(`.community-card-count[data-count-kind="${kind}"]`).evaluateAll(els => els.map(el => el.getAttribute('aria-label') || ''));
+      const saves = await countLabels('save');
       assert.ok(saves.some((s) => s.includes('1 save')), `${width} 카드 담기 수 단수: ${saves.join(' | ')}`);
-      const cardMeta = await page.locator('.community-card-meta').allTextContents();
-      assert.ok(cardMeta.every((s) => s.includes(' · Hearts')), `${width} 3 미만 공감은 한국어 '공감'과 같은 범주 이름 Hearts: ${cardMeta.join(' | ')}`);
-      assert.ok(cardMeta.every((s) => !/ · Heart(?: ·|$)/.test(s)), `${width} 카드 정보 줄에 단수형 Heart만 남지 않음: ${cardMeta.join(' | ')}`);
+      const hearts = await countLabels('heart');
+      assert.ok(hearts.every((s) => /hearts/i.test(s)), `${width} 공감 이름표는 복수 Hearts: ${hearts.join(' | ')}`);
+      assert.ok(hearts.every((s) => !/\b1 heart\b/.test(s)), `${width} 공감 이름표에 단수형 Heart만 남지 않음: ${hearts.join(' | ')}`);
       if (width > 780) {
         assert.equal((await page.locator('#community-tab-trees').textContent()).trim(), 'Trees', `${width} 트리 탭 영어`);
         assert.equal((await page.locator('#community-tab-moments').textContent()).trim(), 'Moments', `${width} 순간 탭 영어`);

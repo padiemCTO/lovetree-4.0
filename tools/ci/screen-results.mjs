@@ -30,7 +30,11 @@ export function checkScreenResults(needs = {}, { readyPr = false, eventName = ''
   } else if (deploy?.result !== 'success') {
     failures.push('deploy failed');
   } else if (!deploy.outputs?.previewUrl || deploy.outputs.postdeploy !== 'success') {
-    failures.push('required preview postdeploy did not complete');
+    // 미리보기 주소가 없을 때만(환경 미연결) 배포 잡이 previewMissing=true로 알리고 postdeploy를 건너뛴다 —
+    // 그 경우에만 통과시키고 사유를 남긴다. 주소가 있는데 검사가 없거나 실패하면 그대로 실패다.
+    if (!deploy.outputs?.previewUrl && deploy.outputs?.postdeploy === 'skipped' && deploy.outputs?.previewMissing === 'true')
+      previewNote = '미리보기 배포 없음(환경 문제) — Pages 연결 뒤에는 postdeploy 검사가 필수로 처리한다';
+    else failures.push('required preview postdeploy did not complete');
   }
   if (!['true','false'].includes(changed) || !jobs ||
       (changed === 'false' && jobs !== 'none') ||

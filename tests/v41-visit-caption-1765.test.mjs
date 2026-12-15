@@ -804,7 +804,17 @@ async function visitByCard2015(h, { motion, tryNames = '' }) {
     && document.querySelector('#lt-visitor-caption:not([hidden]) #lt-visitor-social'), CARD_ID, { timeout: 25000 });
   await h.page.waitForFunction(()=>document.querySelector('#view')?.contentWindow?.LTDEMO?.visitReadOnly===true);
   await quiet();
-  return { before, requests: [...new Set(requests.slice(from))].sort() };
+  // 방문 화면에서 순간을 열면 같은 순간 줄이 그 순간을 묻는다 — 요청 목록을 재기 전에 열어 둔다.
+  const cards = h.page.frameLocator('#view').locator('.ts-card');
+  const cardCount = await cards.count().catch(() => 0);
+  if (cardCount) {
+    await cards.first().click();
+    await h.page.waitForTimeout(400);
+    if ((h.page.viewportSize()?.width || 0) >= 1000 && cardCount > 1) { await cards.nth(1).click(); await h.page.waitForTimeout(400); }
+    await cards.first().press('Escape').catch(() => {});
+    await quiet();
+  }
+  return { before, requests: [...new Set(requests.slice(from).filter((r) => !/\/moments\/[^/]+$/.test(r)))].sort() };
 }
 
 test('#2015 기본 문패와 나가기 및 방문 저장 보호',{skip:REQUIRE?false:skip,timeout:180000},async()=>{

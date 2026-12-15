@@ -67,7 +67,6 @@ jobs:
     needs: base
     name: 화면 시험 — 첫 화면 궤도(#1086)
     # 2026-11-23: 기준 빌드 두 벌이 드는 #1086 비교를 첫 화면 잡에서 떼어 따로 돌린다(첫 화면 잡 12분 안에 끝나게).
-    # 2026-11-22: 호스트 실행기 대기(동시 3개 안팎)를 피해 같은 저장소 PR은 CGI 자체 실행기에서 돈다(보드 잡과 같은 식).
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -75,14 +74,11 @@ jobs:
         with:
           fetch-depth: 0
           clean: true
-      # 같은 CGI 컴퓨터의 자체 실행기 여러 개가 홈의 npm 캐시를 함께 쓰면 동시에 받다가 깨진다
-      # (2026-11-24: EINTEGRITY·ENOENT로 시험 전에 실패). 자체 실행기에서는 실행기마다 캐시 폴더를 따로 둔다.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - uses: actions/cache@v4
-        if: runner.environment != 'self-hosted'
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -91,10 +87,7 @@ jobs:
         run: |
           # #1923·#1925: 잠금 파일을 무시하고 저장소에 묻던 설치(npm i)가 저장소 응답이 멈추면 몇 분씩 걸렸다 — 잠금 파일대로 설치한다(preview-check.yml 참고).
           npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
-          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
-            # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
-            npx playwright install chromium
-          elif ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+          if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
             echo "캐시된 Chromium 사용"
           else
             npx playwright install --with-deps chromium

@@ -371,6 +371,8 @@ test('이슈 644 화면(1440): 두 탭 같은 계정 — 한쪽만 고치면 띠
     await quickAdd644(p1, 'https://example.com/p1.jpg');
     await p1.waitForFunction(() => document.getElementById('write-menu')?.textContent === '저장 안 됨', null, { timeout: 5000 });
     await p1.keyboard.press('Escape');
+    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open || document.getElementById('lt-close-confirm')?.open, null, { timeout: 5000 });
+    if (await p1.evaluate(() => document.getElementById('lt-close-confirm')?.open)) await p1.click('#lt-close-confirm-yes');
     await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
     assert.equal(await p1.evaluate(() => document.getElementById('save-feedback')?.hidden), true, '클릭 전에는 띠가 숨어 있다');
     await p1.click('#write-menu');
@@ -393,6 +395,8 @@ test('이슈 644 화면(1440): 두 탭 같은 계정 — 한쪽만 고치면 띠
     // (b) p1은 뒤에서(확인 없이) 고친다 — 저장 번호가 어긋나 409 충돌이 된다.
     await quickAdd644(p1, 'https://example.com/p1-b.jpg');
     await p1.keyboard.press('Escape');
+    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open || document.getElementById('lt-close-confirm')?.open, null, { timeout: 5000 });
+    if (await p1.evaluate(() => document.getElementById('lt-close-confirm')?.open)) await p1.click('#lt-close-confirm-yes');
     await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
     await p1.waitForFunction(() => {
       const box = document.getElementById('save-feedback');
@@ -494,6 +498,8 @@ test('이슈 644 화면(1440·정원): 토스트·보드 트리 이름이 정원
       const picker = document.getElementById('move-picker');
       return picker?.open === true && document.activeElement === document.getElementById('move-picker-title');
     }, null, { timeout: 8000 });
+    await p1.waitForTimeout(300);
+    await p1.waitForFunction(() => document.activeElement?.id === 'move-picker-title', null, { timeout: 5000 });
     assert.equal(await p1.evaluate(() => document.activeElement?.id), 'move-picker-title', '옮기기 창의 첫 포커스는 제목이다(X 아님)');
     await shot644(p1, '644-move-picker-focus-1440-garden');
     await context.close();
@@ -523,6 +529,8 @@ test('이슈 644 화면(390·정원): 충돌 띠가 좁은 화면에서 넘치�
     state.revision += 1;
     await quickAdd644(p1, 'https://example.com/p390.jpg');
     await p1.keyboard.press('Escape');
+    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open || document.getElementById('lt-close-confirm')?.open, null, { timeout: 5000 });
+    if (await p1.evaluate(() => document.getElementById('lt-close-confirm')?.open)) await p1.click('#lt-close-confirm-yes');
     await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
     await p1.waitForFunction(() => {
       const box = document.getElementById('save-feedback');
@@ -877,6 +885,8 @@ test('이슈 905 화면(1440): 자동 저장 성공은 알림이 없고, 저장 
     assert.deepEqual(await p1.evaluate(() => window.__n905.filter(t => /저장/.test(t))), [], '자동 저장 성공에는 저장 토스트가 없다(#905)');
     // #892: 담은 뒤 창은 '담았어요 · 지금 다듬기'를 보여 주며 열려 있다 — 다음 단계 전에 닫는다.
     await p1.keyboard.press('Escape');
+    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open || document.getElementById('lt-close-confirm')?.open, null, { timeout: 5000 });
+    if (await p1.evaluate(() => document.getElementById('lt-close-confirm')?.open)) await p1.click('#lt-close-confirm-yes');
     await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
     // (3) 저장 실패(가짜 500): 띠가 뜨고 '다시 시도' 단추가 있다.
     ctrl.failPut = true;
@@ -887,6 +897,8 @@ test('이슈 905 화면(1440): 자동 저장 성공은 알림이 없고, 저장 
     assert.equal(await retry.count(), 1, '다시 시도 단추가 하나 있다');
     // 저장이 실패한 동안 창은 닫히지 않는다(내용이 남아 있다) — 다시 시도를 누르려면 창을 먼저 닫는다.
     await p1.keyboard.press('Escape');
+    await p1.waitForFunction(() => !document.getElementById('write-panel')?.open || document.getElementById('lt-close-confirm')?.open, null, { timeout: 5000 });
+    if (await p1.evaluate(() => document.getElementById('lt-close-confirm')?.open)) await p1.click('#lt-close-confirm-yes');
     await p1.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
     // (4) 서버가 돌아오면 다시 시도가 저장한다 — 띠가 사라지고 성공 토스트도 없다.
     ctrl.failPut = false;

@@ -334,7 +334,8 @@ test('#2248 고치기: 내 순간 저장 값이 자세히 창·책·보드에 �
       // 1) 저장 성공: 제목·한마디·감정을 바꾸고 저장한다.
       await page.fill('#moment-form input[name="title"]', NEW_TITLE);
       await page.fill('#moment-form textarea[name="note"]', NEW_NOTE);
-      await page.locator('#emotion-select').selectOption(NEW_EMOTION);
+      await page.click('#emotion-select-trigger');
+      await page.getByRole('option', { name: NEW_EMOTION, exact: true }).click();
       const saved = page.waitForResponse(r => r.url().includes('/api/workspace') && r.request().method() !== 'GET', { timeout: 15000 });
       await page.click('#moment-form button[type="submit"]');
       await saved;

@@ -1,10 +1,8 @@
 name: Check
-# PR 브랜치에 push하면 push 실행과 PR 실행이 둘 다 돌아 같은 잡이 두 벌 돈다(2026-11-22 CI 대기 원인).
-# push 실행은 main에만 두고, 작업 브랜치는 PR 실행 하나로 본다.
+# PR이 준비(ready) 상태일 때만 돌고, 준비 상태에서 새 커밋이 올 때 다시 돈다. 초안에서는 돌지 않는다.
 on:
-  push:
-    branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   # #1958: PR 없이도 같은 잡을 같은 이름으로 손으로 돌린다(기준은 main, 머리는 실행한 브랜치).
   workflow_dispatch:
 permissions:
@@ -13,97 +11,38 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  # 2026-11-24: PR마다 Windows로 전체 시험을 돌리면 호스트 실행기를 오래 잡아 다른 PR이 줄을 섰다.
-  # 화면(브라우저에서 도는 파일)·문서·화면 시험만 바뀐 PR은 Windows에서 운영체제 차이가 날 곳이 없어
-  # 시험을 건너뛰고 성공으로 끝낸다(필수 검사 이름은 그대로). main에 들어간 뒤에는 Windows도 항상 다 돈다.
-  # 도구·서버·스크립트·패키지·설정처럼 경로나 운영체제를 타는 파일이 하나라도 바뀌면 PR에서도 다 돈다.
-  os-changes:
-    name: 운영체제 차이 검사 필요 여부
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      changed: ${{ steps.diff.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: diff
-        run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          git diff --name-only '${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}' > /tmp/os-files.txt || { echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; }
-          node tools/ci/os-changes.mjs /tmp/os-files.txt
-  # 2026-12-03: 자체 실행기 넷이 모두 꺼졌는데 check 잡이 저장소 변수만 보고 자체 실행기로 가서, 열린 PR 과 main 의
-  # check (ubuntu-latest) 가 한 시간 가까이 줄에서 기다렸다. 이제 화면 잡 배정(preview-check.yml runner_picker)과 같은 토큰·같은
-  # 조회로 온라인이면서 비어 있는 자체 실행기를 세어, 넉넉할 때만 그쪽으로 보낸다. 판정은 tools/ci/pick-runners.mjs(check)가 한다.
-  # 변수가 꺼졌거나, 포크 PR 이거나, 토큰이 없거나, 조회가 실패하거나, 빈자리가 모자라면 GitHub 실행기(ubuntu-latest)다.
-  check-runner:
-    name: check 실행기 고르기
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      labels: ${{ steps.pick.outputs.labels }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          sparse-checkout: tools/ci
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: 실행기 고르기
-        id: pick
-        continue-on-error: true
-        env:
-          USE_CGI_RUNNER: ${{ vars.USE_CGI_RUNNER || '0' }}
-          GITHUB_EVENT_NAME: ${{ github.event_name }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
-          RUNNER_PICKER_TOKEN: ${{ secrets.RUNNER_PICKER_TOKEN }}
-        run: node tools/ci/pick-runners.mjs check
-  # 필수 검사 이름은 잡 이름(check)과 행렬 값으로 정해진다 — "check (ubuntu-latest)", "check (windows-latest)" 그대로다.
+  # 필수 검사 이름은 잡 이름(check)과 행렬 값으로 정해진다 — "check (ubuntu-latest)" 그대로다.
   check:
-    needs: [os-changes, check-runner]
-    # 실행기 고르기가 실패해도 check 는 돈다(아래 runs-on 이 ubuntu-latest 로 돌아간다). os-changes 가 실패하면 전처럼 돌지 않는다.
-    if: ${{ !cancelled() && needs.os-changes.result == 'success' }}
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest]
-    # 우분투 잡만 고른 실행기를 쓴다. 고른 값이 비어 있으면 ubuntu-latest, Windows 는 그대로 windows-latest.
-    runs-on: ${{ fromJSON(matrix.os == 'ubuntu-latest' && needs.check-runner.outputs.labels || format('["{0}"]', matrix.os)) }}
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - name: Windows 건너뜀 알림
-        if: matrix.os == 'windows-latest' && needs.os-changes.outputs.changed != 'true'
-        run: echo "운영체제를 타는 파일 변경 없음 — Windows 시험 건너뜀(main 병합 뒤에는 돈다)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
-        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
         with:
           clean: true
       - uses: actions/setup-node@v4
-        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
       - run: npm test
-        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
       - run: npm run build
-        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
       # #1923의 25번: 빌드 입구 시험(#1783)은 dist가 있어야 도는데 위 npm test는 빌드보다 앞이라 늘 건너뛰었다.
       # 빌드 뒤에 한 번 더 돌고, 빌드 결과가 없어 건너뛰게 되면 실패로 본다(건너뜀=실패).
       - name: 빌드 입구 시험(빌드 뒤, 건너뜀=실패 — #1783)
         env:
           LT_BUILD_ENTRY_REQUIRE: '1'
-        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
         run: node --test tests/v41-home-entry.test.mjs
       # #2532: tests/v41-community.test.mjs는 화면 잡이 아닌 서버 시험으로 분류되지만(#2025) 안에 Playwright 화면 시험(#2530)이 있어 워크플로 참조가 필요하다(#415).
       - name: 커뮤니티 시험 명시 실행(화면 시험 참조 — #415·#2530)
-        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
         run: node --test tests/v41-community.test.mjs
   server-changes:
     name: 서버 바뀜 검사
     runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     timeout-minutes: 5
     outputs:
       changed: ${{ steps.diff.outputs.changed }}

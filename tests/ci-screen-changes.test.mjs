@@ -274,8 +274,8 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   const jobBody = (key) => { const s = workflow.indexOf(`\n  ${key}:\n`); const rest = workflow.slice(s + 1); const m = rest.slice(3).search(/\n  [a-z0-9-]+:\n/); return m < 0 ? rest : rest.slice(0, m + 3); };
   const header = (body) => body.slice(0, body.indexOf('\n    steps:'));
   const board = jobBody('screen-board'), boardB = jobBody('screen-board-b');
-  assert.match(header(board).match(/runs-on: .*/)[0], /needs\.runner_picker\.outputs\.screen_board\b/, '보드 잡은 자신의 실행기 판정을 사용한다');
-  assert.match(header(boardB).match(/runs-on: .*/)[0], /needs\.runner_picker\.outputs\.screen_board_b\b/, '보드 둘째 잡도 자신의 실행기 판정을 사용한다');
+  assert.match(header(board).match(/runs-on: .*/)[0], /runs-on: ubuntu-latest/, '보드 잡은 GitHub 실행기를 쓴다');
+  assert.match(header(boardB).match(/runs-on: .*/)[0], /runs-on: ubuntu-latest/, '보드 둘째 잡도 GitHub 실행기를 쓴다');
   assert.ok(header(boardB).includes("',screen-board-b,'"));
   for (const [job, token] of Object.entries(JOB_TOKEN)) {
     assert.ok(header(jobBody(job)).includes(`',${token},'`), `${job}의 if는 고르기 이름 ${token}을 본다`);
@@ -333,7 +333,8 @@ test('#1611 schedule, visual selection and every original screen command are pre
   const baseline = JSON.parse(readFileSync(new URL('../tools/ci/screen-commands.baseline.json',import.meta.url),'utf8'));
   const after = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url),'utf8');
   assert.equal(baseline.sourceRevision,'eecea158ec4628f96c3b906d5e77fd331340bd59','기준은 승인된 9896d3a1 워크플로');
-  assert.match(after, /cron: "0 2,10,18 \* \* \*"/);
+  assert.doesNotMatch(after, /\n  schedule:\n/, '예약 실행은 없다');
+  assert.doesNotMatch(after, /\n  push:\n/, 'push 실행은 없다');
   assert.match(after, /workflow_dispatch:/);
   assert.match(after, /--scenes "\$SCENES"/);
   assert.match(after, /screens: \$\{\{ steps\.diff\.outputs\.screens \}\}/);
@@ -346,8 +347,7 @@ test('#1611 schedule, visual selection and every original screen command are pre
   const current = screenCommandContract(after,SELECTABLE_JOBS);
   for (const job of SELECTABLE_JOBS)
     assert.deepEqual(current[job],baseline.jobs[job],job+': 재배치 후 시험 파일·명령·timeout·retry 보존');
-  // #1620 자체 실행기별 npm 캐시 준비는 테스트 명령이 아니며 그대로 남겨야 한다.
-  assert.match(after,/run: echo "npm_config_cache=\$HOME\/\.npm-runner-\$RUNNER_NAME" >> "\$GITHUB_ENV"/);
+  assert.doesNotMatch(after,/npm-runner|self-hosted|runner_picker/,'자체 실행기 준비와 고르기 잡이 없다');
 });
 
 test('#1616 dedicated home source picks five owner jobs, A/B/C and only home visuals', async () => {

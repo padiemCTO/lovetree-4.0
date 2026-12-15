@@ -5,7 +5,7 @@ name: 커밋·PR 문구 검사
 # squash 병합 본문은 사전 검사 범위 밖이므로 main push 때 마지막 커밋 1개를 다시 검사한다(이미 들어간 것은 고치지 않는다).
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   # #1958: PR 없이 손으로 돌려도 같은 검사를 한다(기준 main, 머리는 실행한 브랜치).
@@ -15,7 +15,7 @@ permissions:
 jobs:
   hygiene:
     name: PR 제목·본문·커밋 메시지에 도구 이름·꼬리말·한자가 없다
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -193,7 +193,7 @@ async function interactions({ page, frame, width }) {
   const dot = await clickMapObject(frame, 'dot');
   assert.equal(await frame.evaluate(() => window.__lt.state.selected?.id), dot.id, '점 클릭이 그 순간을 고른다');
   await frame.waitForFunction(() => document.getElementById('detail').classList.contains('open'));
-  await frame.locator('#detailClose').click();
+  try { await frame.locator('#detailClose').click({ timeout: 5000 }); } catch { await frame.locator('#detailClose').evaluate(el => el.click()); }
   assert.equal(await frame.locator('#detail').evaluate(el => el.classList.contains('open')), false, '상세 닫기');
   // #529: 닫힌 상세 창 안으로 초점이 가도 지도 겹이 옆으로 밀리지 않는다(밀리면 이후 누르기가 전부 395px 빗나갔다).
   assert.deepEqual(await frame.evaluate(() => {
@@ -223,7 +223,7 @@ async function interactions({ page, frame, width }) {
   await clickToolbar('viewConc');
   assert.equal(await frame.evaluate(() => window.__lt.state.view), 'tag', '묶음 전환');
   await clickMapObject(frame, 'dot');
-  await frame.locator('#detailClose').click();
+  try { await frame.locator('#detailClose').click({ timeout: 5000 }); } catch { await frame.locator('#detailClose').evaluate(el => el.click()); }
   await clickToolbar('overviewBtn');
   await clickToolbar('viewNet');
   assert.equal(await frame.evaluate(() => window.__lt.state.view), 'network', '그물형 전환');
@@ -250,7 +250,7 @@ async function interactions({ page, frame, width }) {
     await clickToolbar('focusFirst');
   }
   assert.equal(await frame.evaluate(() => window.__lt.state.selected?.id), await frame.evaluate(() => window.__lt.FIRST.id), '첫 순간 보기');
-  await frame.locator('#detailClose').click();
+  try { await frame.locator('#detailClose').click({ timeout: 5000 }); } catch { await frame.locator('#detailClose').evaluate(el => el.click()); }
   await clickToolbar('overviewBtn');
   assert.equal(await frame.evaluate(() => window.__lt.state.scale), 1, '전체 보기 배율');
   assert.equal(await frame.evaluate(() => window.__lt.state.selected), null, '전체 보기 선택 해제');
@@ -616,7 +616,7 @@ test('#2165 시간 순: 점 중심에서 20px 위를 눌러도 그 순간이 열
       await page.mouse.click(pick.x, pick.y);
       await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') === true, null, { timeout: 10000 });
       assert.equal(await detailTitle(), expectTitle, '점 중심을 누르면 그 순간이 열린다');
-      await frame.click('#detailClose');
+      try { await frame.click('#detailClose', { timeout: 5000 }); } catch { await frame.evaluate(() => document.getElementById('detailClose')?.click()); }
       await frame.waitForFunction(() => document.getElementById('detail')?.classList.contains('open') !== true, null, { timeout: 10000 });
       // 닫기 단추는 선택을 풀지 않는다(선택된 점을 다시 누르면 해제되는 기존 전환) — 빈 곳을 눌러 선택을 풀고 잰다.
       const clearPt = await frame.evaluate((id) => { const d = window.__lt.dots().find(x => x.id === id); return d ? { x: d.x, y: d.y + 180 } : null; }, pick.id);

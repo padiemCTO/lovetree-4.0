@@ -655,12 +655,14 @@ test('#1525 트리 보기 글자·누름 영역·올림·고르기 창 수치', 
         const box = element => element.getBoundingClientRect();
         const tools = [...document.querySelectorAll('#goRoot,#goFit,#zoomOut,#zoomIn,#fullscreenBtn')].map(element => {
           const rect = box(element), before = getComputedStyle(element, '::before');
-          return { id: element.id, width: rect.width, height: rect.height, hitWidth: Math.max(rect.width, parseFloat(before.width) || 0), hitHeight: rect.height + Math.max(0, -parseFloat(before.top || 0)) };
+          return { id: element.id, width: rect.width, height: rect.height, folded: !!element.closest?.('.lt-toolbar-menu'), hitWidth: Math.max(rect.width, parseFloat(before.width) || 0), hitHeight: rect.height + Math.max(0, -parseFloat(before.top || 0)) };
         });
         return { titleFont: parseFloat(getComputedStyle(document.querySelector('.ts-title')).fontSize), tools };
       });
       assert.ok(measured.titleFont >= 12, `카드 제목 ${measured.titleFont}px`);
       for (const tool of measured.tools) {
+        // 도구 줄이 넘치면 단추가 ⋯ 메뉴로 접힌다(뿌리로만 접힌다) — 접힌 단추는 메뉴 안에서 눌린다.
+        if (tool.folded) { assert.equal(tool.id, 'goRoot', `${tool.id} 접힌 도구는 뿌리로뿐이다`); continue; }
         assert.equal(tool.height, 36, `${tool.id} 보이는 높이`);
         assert.ok(tool.hitWidth >= 44 && tool.hitHeight >= 44, `${tool.id} 누름 영역 ${tool.hitWidth}×${tool.hitHeight}`);
       }
@@ -754,7 +756,9 @@ test('#2237 트리 첫 보기: 순간 10·30·52·300개 × 390·1440 밤 — �
       assert.equal(afterKey.mode, 'fit', '키보드 0은 맞춤을 바꾸지 않는다');
       assert.deepEqual([afterKey.tx, afterKey.ty, afterKey.scale], [first.view.tx, first.view.ty, first.view.scale], '키보드 0으로는 보기가 변하지 않는다');
       // 뿌리로 → ⤢ 맞춤: 처음 맞춤 자리(이동·확대값)로 ±1px 안에서 돌아온다(#2237).
-      await frame.locator('#goRoot').click();
+      const goRootBtn = frame.locator('#goRoot');
+      if (await goRootBtn.isVisible().catch(() => false)) await goRootBtn.click();
+      else { await frame.locator('.lt-toolbar-more').click(); await goRootBtn.click(); }
       await page.waitForTimeout(400);
       assert.equal(await frame.evaluate(() => window.__LT_TREE_VIEW__.state.mode), 'root', label + ' — 뿌리로는 뿌리 보기다');
       await frame.locator('#goFit').click();

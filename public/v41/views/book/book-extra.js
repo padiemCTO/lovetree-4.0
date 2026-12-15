@@ -67,6 +67,8 @@ if(ownBookTree&&!currentPublicShare(window))void ownPublicShare(window,sameMomen
  if(!shareId||ownTreeId(window)!==ownBookTree)return;
  ownBookShare={treeId:ownBookTree,shareId};
  try{addOwnBookSlots();}catch{}
+ // 공유를 먼저 알면 펼친 쪽이 아직 없을 수 있다 — 그려질 때까지 자리만 다시 넣어 본다.
+ if(!document.querySelector('.lt-same-moment-book-slot')){let tries=0;const retry=setInterval(()=>{try{addOwnBookSlots();}catch{} if(document.querySelector('.lt-same-moment-book-slot')||++tries>=40)clearInterval(retry);},250);}
 }).catch(()=>{});
 window.LTSameMomentBookViewer=moment=>{
  const holder=document.querySelector('#viewerText');if(!holder)return;

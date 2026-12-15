@@ -1,6 +1,7 @@
 // #611 B: 새 소식 목록→버전 페이지 화면 — 목록 5개씩, 카드 눌러 버전만, 묶음 접기, 안 본 최신 먼저 열기, 주소 버전.
 // LT_UPDATES_B_611_REQUIRE=1일 때만 실행한다(건너뜀=실패).
 import {listenOnSafePort} from './helpers/safe-port.mjs';
+import {latestEntry} from '../public/v41/updates.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, mkdirSync} from 'node:fs';
@@ -11,6 +12,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../public', import.meta.url)));
+const UPDATES_JSON = JSON.parse(readFileSync(path.join(ROOT, 'v41/updates.json'), 'utf8'));
+const LATEST_VERSION = latestEntry(UPDATES_JSON).version;
 const REQUIRE = process.env.LT_UPDATES_B_611_REQUIRE === '1';
 let chromium = null;
 let skip = false;
@@ -76,13 +79,13 @@ test('#611 B: 목록 5개, 버전 화면, 묶음 접기, 안 본 최신 먼저, 
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({viewport: {width, height}, reducedMotion: 'reduce'});
       try {
-        await ctx.addInitScript(t => {
+        await ctx.addInitScript(({ t, seen }) => {
           try {
             localStorage.setItem('lt41.theme', t);
-            localStorage.setItem('lt41.updatesSeen', '4.1.20');
+            localStorage.setItem('lt41.updatesSeen', seen);
             localStorage.removeItem('lt41.updatesCardDay');
           } catch {}
-        }, theme);
+        }, { t: theme, seen: LATEST_VERSION });
         await ctx.addInitScript(watchLayout);
         const page = await ctx.newPage();
         const errors = [];
@@ -95,13 +98,13 @@ test('#611 B: 목록 5개, 버전 화면, 묶음 접기, 안 본 최신 먼저, 
         const firstCount = await page.locator('.updates-version-card').count();
         console.log('LIST w=' + width + ' theme=' + theme + ' firstPage=' + firstCount);
         assert.equal(firstCount, 5, width + 'px ' + theme + ': 목록 첫 페이지는 카드 5개');
-        assert.equal(await page.locator('.updates-version-card').first().getAttribute('data-updates-version'), '4.1.21');
+        assert.equal(await page.locator('.updates-version-card').first().getAttribute('data-updates-version'), LATEST_VERSION);
         // 페이지 넘김
         await page.locator('.updates-page-btn[data-updates-page="2"]').first().click();
         await page.waitForTimeout(400);
         const secondFirst = await page.locator('.updates-version-card').first().getAttribute('data-updates-version');
         console.log('PAGE2 w=' + width + ' theme=' + theme + ' first=' + secondFirst);
-        assert.notEqual(secondFirst, '4.1.21');
+        assert.notEqual(secondFirst, LATEST_VERSION);
         // 카드 누르면 그 버전만 보인다
         await page.locator('.updates-version-card').first().click();
         await page.waitForTimeout(400);
@@ -136,7 +139,7 @@ test('#611 B: 목록 5개, 버전 화면, 묶음 접기, 안 본 최신 먼저, 
           await page2.locator('.updates-version').waitFor({state: 'visible', timeout: 15000});
           const opened = await page2.locator('.updates-version').getAttribute('data-updates-version');
           console.log('UNSEEN w=' + width + ' theme=' + theme + ' opened=' + opened);
-          assert.equal(opened, '4.1.21', width + 'px ' + theme + ': 안 본 최신 버전이 바로 열린다');
+          assert.equal(opened, LATEST_VERSION, width + 'px ' + theme + ': 안 본 최신 버전이 바로 열린다');
           // 주소 버전으로 바로 들어가면 그 버전이 열린다
           await page2.evaluate(() => { const d = document.querySelector('#updates-panel'); if (d && d.open) d.close(); });
           await page2.goto(base + '/host611b#updates/4.1.19', {waitUntil: 'load'});

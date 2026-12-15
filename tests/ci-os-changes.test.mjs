@@ -25,17 +25,11 @@ test('#1958 Check·커밋 문구 검사를 수동 실행(workflow_dispatch)으�
   const topLevel = (text) => text.split(String.fromCharCode(10)).filter((line) => line.startsWith('  ') && !line.startsWith('   ') && line.endsWith(':')).map((line) => line.trim());
   assert.ok(topLevel(ci).includes('workflow_dispatch:'), 'Check 워크플로에 수동 실행이 있다');
   assert.ok(topLevel(hygiene).includes('workflow_dispatch:'), '커밋 문구 검사에도 수동 실행이 있다');
-  assert.ok(ci.includes('ubuntu-latest, windows-latest'), '필수 검사 이름(check ubuntu·windows)의 행렬은 그대로다');
+  assert.ok(ci.includes('os: [ubuntu-latest]'), '필수 검사 이름(check ubuntu-latest)의 행렬은 그대로다');
+  assert.ok(!ci.includes('windows-latest'), 'Windows 행렬은 없다');
   assert.ok(ci.includes('name: PostgreSQL 저장·로그인 상태 검증'), '필수 PostgreSQL 검사 이름은 그대로다');
   // PR 정보가 비는 수동 실행은 main push와 같이 '바뀜 있음'으로 본다(빈 base/head 로 git diff 하지 않는다).
   assert.ok(ci.includes('if [ "${{ github.event_name }}" != "pull_request" ]; then'), '서버 바뀜 검사가 수동 실행을 push처럼 본다');
-  // 2026-12-03: 실행기 고르기는 tools/ci/pick-runners.mjs(check)로 옮겼다. 수동 실행도 push와 같은 실행기를 쓴다는 것은 거기서 시험한다.
-  const { pickCheckRunner } = await import('../tools/ci/pick-runners.mjs');
-  const sameRepo = { USE_CGI_RUNNER: '1', GITHUB_REPOSITORY: 'padiem-ai/lovetree-4.0', RUNNER_PICKER_TOKEN: '시험용-가짜값' };
-  const twoFree = async () => ({ ok: true, json: async () => ({ total_count: 2, runners: ['CGI-LOVETREE-CI1', 'CGI-LOVETREE-CI2'].map(name => ({ name, status: 'online', busy: false })) }) });
-  const push = await pickCheckRunner({ ...sameRepo, GITHUB_EVENT_NAME: 'push' }, twoFree);
-  const dispatch = await pickCheckRunner({ ...sameRepo, GITHUB_EVENT_NAME: 'workflow_dispatch' }, twoFree);
-  assert.deepEqual(dispatch.labels, push.labels, '수동 실행도 push와 같은 실행기를 쓴다');
-  assert.ok(ci.includes('GITHUB_EVENT_NAME: ${{ github.event_name }}'), '고르는 단계가 사건 이름을 받는다');
+  assert.ok(!ci.includes('check-runner') && !ci.includes('USE_CGI_RUNNER'), '실행기 고르기 잡과 변수는 없다');
   assert.ok(hygiene.includes("if: github.event_name != 'push'"), '수동 실행에서도 PR 문구 검사 잡이 돈다');
 });

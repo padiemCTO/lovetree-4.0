@@ -302,7 +302,7 @@ test('알림 잡은 main push와 수동 연습에서만 돌고, 이슈 쓰기 �
   const top = workflow.slice(workflow.indexOf('\npermissions:\n'), workflow.indexOf('\njobs:\n'));
   assert.doesNotMatch(top, /write/, '워크플로 기본 권한은 읽기 그대로다');
   const secrets = [...new Set([...workflow.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map(m => m[1]))].sort();
-  assert.deepEqual(secrets, ['GITHUB_TOKEN', 'RUNNER_PICKER_TOKEN'], '새 비밀값을 요구하지 않는다');
+  assert.deepEqual(secrets, ['GITHUB_TOKEN'], '새 비밀값을 요구하지 않는다');
   assert.ok(alert.includes('GITHUB_TOKEN: ${{ github.token }}'));
   assert.ok(alert.includes("ALERT_KIND: ${{ github.event_name == 'push' && 'main' || 'rehearsal' }}"));
   assert.ok(alert.includes('ALERT_RESULT: ${{ needs.preview.result }}'));

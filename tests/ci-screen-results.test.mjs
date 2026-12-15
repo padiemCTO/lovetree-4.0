@@ -124,6 +124,11 @@ test('필수 배포 검사는 주소 누락, 미실행, 실패를 모두 거부�
     { result: 'failure' }
   ]) assert.equal(checkScreenResults({ ...needs, deploy }).ok, false);
   assert.equal(checkScreenResults(needs).ok, true);
+  // 환경 미연결(Pages 없음)을 배포 잡이 명시했을 때만 통과하고 사유를 남긴다.
+  const envMissing = { result: 'success', outputs: { previewUrl: '', postdeploy: 'skipped', previewMissing: 'true' } };
+  const envOutcome = checkScreenResults({ ...needs, deploy: envMissing });
+  assert.equal(envOutcome.ok, true);
+  assert.match(envOutcome.previewNote, /미리보기 배포 없음/);
   const deployOnly = results('skipped', gate('success', 'false', 'true'));
   assert.equal(checkScreenResults({ ...deployOnly, deploy: { result: 'skipped' } }).ok, false);
   delete needs['screen-changes'].outputs.preview_required;
@@ -260,7 +265,7 @@ test('#1925 사건과 판정 방식이 어긋나면 거부한다 — main push�
   assert.equal(checkScreenResults(ready, { eventName: 'pull_request', readyPr: true }).ok, true, 'PR의 보통 길은 그대로 통과한다');
 });
 
-test('#1925 워크플로: main 푸시는 전체 화면 시험을 돌리고, 도는 main 실행을 취소하지 않는다', () => {
+test('#1925 워크플로: PR 준비 상태에서만 화면 시험을 돌리고, 진행 중인 실행을 무조건 취소하지 않는다', () => {
   const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const body = name => {
     const head = new RegExp('^  ' + name + ':\\n', 'm').exec(workflow);
@@ -270,9 +275,10 @@ test('#1925 워크플로: main 푸시는 전체 화면 시험을 돌리고, 도�
     return tail.slice(0, next?.index ?? tail.length);
   };
   const triggers = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\npermissions:\n'));
-  assert.match(triggers, /\n  push:\n    branches: \[main\]\n/);
-  assert.doesNotMatch(triggers, /paths(-ignore)?:|tags:/, 'main push는 바뀐 파일과 상관없이 전체를 돈다');
-  assert.match(triggers, /cron: "0 2,10,18 \* \* \*"/, '예약 전체 실행은 그대로 둔다');
+  assert.match(triggers, /types: \[opened, synchronize, reopened, ready_for_review\]/);
+  assert.doesNotMatch(triggers, /\n  push:\n/, 'push 실행은 없다');
+  assert.doesNotMatch(triggers, /\n  schedule:\n/, '예약 실행은 없다');
+  assert.match(triggers, /\n  workflow_dispatch:\n/, '수동 실행은 있다');
   // PR이 아닌 사건은 모두 같은 '전체' 길: 모든 화면 잡, 미리보기 불필요.
   assert.ok(body('screen-changes').includes([
     "          if [ '${{ github.event_name }}' != 'pull_request' ]; then",

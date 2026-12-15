@@ -181,7 +181,7 @@ export async function measureMapPixelsInPage([png, overlaysArg]) {
         const theta = a * Math.PI / 32, x = d.x + Math.cos(theta) * (d.r + offset), y = d.y + Math.sin(theta) * (d.r + offset);
         if (!visible(x, y)) continue;
         const near = [];
-        for (let dx = -.5; dx <= .5; dx += .5) for (let dy = -.5; dy <= .5; dy += .5) near.push(sample(x + dx, y + dy));
+        for (let dx = -2; dx <= 2; dx += .5) for (let dy = -2; dy <= 2; dy += .5) near.push(sample(x + dx, y + dy));
         ring.push(quantile(near, 1));
       }
       if (ring.length) add(offset === 5 ? 'first-inner-ring' : 'first-ring', d.id, ring, .5);
@@ -222,7 +222,7 @@ export async function measureMapPixelsInPage([png, overlaysArg]) {
     for (const q of points) {
       if (!clearPoint(q)) continue;
       const near = [];
-      for (let dx = -.5; dx <= .5; dx += .5) for (let dy = -.5; dy <= .5; dy += .5) near.push(sample(q.x + dx, q.y + dy));
+      for (let dx = -2; dx <= 2; dx += .5) for (let dy = -2; dy <= 2; dy += .5) near.push(sample(q.x + dx, q.y + dy));
       samples.push(quantile(near, 1));
     }
     // Completely occluded/offscreen paths are not visible content. Every
@@ -317,7 +317,8 @@ export async function measureMap(frame) {
   // 점을 누르면 고정되는 '연결 이유' 말풍선(3.2초)·토스트(2.3초)가 스크린샷 뒤에 사라지면 겹침 계산이
   // 사라진 뒤에 실행되어 가려진 어두운 패널 픽셀을 선 색으로 오인했다(2026-11-14 실측 — #591).
   // 직전에 잰 사각형으로 스크린샷 시점과 같은 겹침으로 거른다.
-  await settlePaint(frame);
+  await settleMap(frame);
+  await settlePaint(frame, { quiet: 600, timeout: 30000 });
   for (let attempt = 0; ; attempt += 1) {
     // #628: 그리기 기록 전체(문자열) 대신 세대 번호만 본다 — 뜻은 같고 비용은 거의 0이다.
     const before = await frame.evaluate(() => window.__mapPaint?.gen || 0);
@@ -325,52 +326,25 @@ export async function measureMap(frame) {
     const canvas = await frame.evaluate(measureMapPixelsInPage, [`data:image/png;base64,${screenshot.toString('base64')}`, overlays]);
     const dom = await frame.evaluate(measureMapDOMInPage);
     const after = await frame.evaluate(() => window.__mapPaint?.gen || 0);
-    if (before === after || attempt >= 2) return { canvas, dom, screenshot };
-    await settlePaint(frame, { quiet: 150 });
+    if (before === after || attempt >= 19) return { canvas, dom, screenshot };
+    await settleMap(frame);
+    await settlePaint(frame, { quiet: 600, timeout: 30000 });
   }
 }
 
 // #594: 헤드리스 크로미움은 캔버스를 그린 뒤 곧바로 화면(present)에 올리지 않을 때가 있다(실측 0.6~2.4초+, 실행기가
 // 바쁠수록 길다). 올라가지 않은 옛날 프레임을 재면 그리기 기록(지금 상태)과 픽셀이 어긋나 이행 전 색을 잰다 — #591
 // 지도 잡 간헐 실패의 원인(동심원 보기 focus에서 클릭 전 프레임의 흐린 선 alpha .16이 잠깼다: line(43) 1.08:1).
-// 기존의 앞·뒤 기록 비교는 기하만 보므로 알파만 달라진 재그리기와 스틸 프레임을 가리지 못한다.
-// 그래서 두 가지를 한다. ① #stage에 번역 없는 transform(translateZ(0))을 걸었다가 캡처 뒤 되돌려 합성을 다시
-// 하게 한다(부하 아래 실측 — 이것만이 확실히 새 프레임을 올렸다: 스틸 8회 연속 → 토글 뒤 즉시 신선).
-// ② 모서리 한 픽셀(CSS 0.5,0.5 — 측정은 가장자리 3px 안을 표본에서 제외하므로 값에 영향이 없다)에 심은
-// 신호 색(#010203)이 스크린샷에 찍혔는지 확인한다. 신호가 없으면 여전히 옛날 프레임이라는 뜻이므로
-// 화면이 멈춘 뒤 다시 시도(최대 10번)하고, 끝내 안 찍히면 잘못된 재보다 실패가 낫다 — 이유를 남긴다.
+// 실측(2026-12): 합성 스크린샷은 신호 픽셀(모서리 1x1)만 부분 반영해 낡은 질감을 그대로 줄 수 있다 —
+// 신호가 찍혀 있어도 나머지 그림은 이전 프레임인 경우가 있었다(line(4) 1.32:1 확정 재현). 그래서 화면을
+// 찍지 않고 캔버스 뒷장(backing store)을 그대로 읽는다(toDataURL). 뒷장은 프로브가 기록한 바로 그 그림이므로
+// 좌표·픽셀 시점이 구조적으로 맞고, 표시 지연 자체가 측정에서 사라진다. DOM 겉요소는 이 그림에 없지만
+// 겹침 사각형(overlayRectsInPage)으로 이미 제외하므로 표본 결과는 같다. 캡처 앞뒤 세대 번호 비교는 그대로 둔다.
 async function freshScreenshot(frame) {
-  for (let i = 0; ; i += 1) {
-    // 겉요소(토스트 포함) 사각형을 캡처 직전에 읽는다(overlayRectsInPage) — 스크린샷과 좌표의 시점을 맞추기 위해서다(#594).
-    const overlays = await frame.evaluate(overlayRectsInPage);
-    await frame.evaluate(() => {
-      const s = document.getElementById('stage');
-      const c = s.getContext('2d');
-      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#010203'; c.fillRect(0, 0, 1, 1); c.restore();
-      s.dataset.ltPrevTransform = s.style.transform || '';
-      s.style.transform = 'translateZ(0)';
-    });
-    let screenshot;
-    try {
-      // #628: animations:'disabled' 는 캡처 때 스타일시트를 주입해 CSS 애니메이션을 끝내는데, 이 화면은
-      // reducedMotion('reduce')으로 이미 애니메이션이 꺼져 있고 지도 그림은 캔버스라 CSS 애니메이션이 아니다.
-      // 주입이 화면 상태를 건드리지 않도록 옵션을 뺀다(캡처 앞뒤 세대 번호가 같은지로 계속 확인한다).
-      screenshot = await frame.locator('#stage').screenshot();
-    } finally {
-      await frame.evaluate(() => { const s = document.getElementById('stage'); s.style.transform = s.dataset.ltPrevTransform || ''; delete s.dataset.ltPrevTransform; });
-    }
-    const fresh = await frame.evaluate(async png => {
-      const img = new Image(); img.src = png; await img.decode();
-      const scratch = document.createElement('canvas'); scratch.width = 1; scratch.height = 1;
-      const sc = scratch.getContext('2d', { willReadFrequently: true });
-      sc.drawImage(img, 0, 0, 1, 1, 0, 0, 1, 1);
-      const [r, g, b] = sc.getImageData(0, 0, 1, 1).data;
-      return r <= 5 && g <= 6 && b <= 7; // 신호가 찍힌 값(실측 0,0,0). 스틸 프레임의 모서리는 주변과 섞여 밝다(실측 10,8,7).
-    }, `data:image/png;base64,${screenshot.toString('base64')}`);
-    if (fresh) return { screenshot, overlays };
-    if (i >= 9) throw new Error('스크린샷이 최신 그리기를 보여 주지 않는다(모서리 신호 픽셀 10번 재시도에도 없음) — 표시 지연이 길다. 이 재면 이행 전 색을 잊으므로 실패로 멈춘다');
-    await settleMap(frame);
-  }
+  // 겉요소(토스트 포함) 사각형을 캡처 직전에 읽는다(overlayRectsInPage) — 스크린샷과 좌표의 시점을 맞추기 위해서다(#594).
+  const overlays = await frame.evaluate(overlayRectsInPage);
+  const png = await frame.evaluate(() => document.getElementById('stage').toDataURL('image/png'));
+  return { screenshot: Buffer.from(png.split(',')[1], 'base64'), overlays };
 }
 
 export function worstMapRoles(results) {
@@ -402,17 +376,20 @@ export async function settlePaint(frame, { timeout = 6000, gap = 25, quiet = 250
   return true;
 }
 
-export async function settleMap(frame, { timeout = 6000, gap = 20 } = {}) {
+export async function settleMap(frame, { timeout = 15000, gap = 20, quietMs = 600 } = {}) {
   const snap = () => frame.evaluate(() => {
     const lt = window.__lt; if (!lt) return '';
     const pts = [...(lt.hubs?.() || []), ...(lt.dots?.() || [])];
-    return pts.map(n => `${Math.round(n.x * 2)},${Math.round(n.y * 2)}`).join('|') + '#' + (lt.state?.mode || '');
+    const s = lt.state || {};
+    // 카메라 이동 연출 중에도 점 좌표가 0.5px 단위로 잠깐 멈출 수 있어(부하 아래 프레임 간격이 길 때)
+    // 카메라 값과 연출 flags까지 묶고, 연속 quietMs 동안 같을 때만 멈춘 것으로 본다.
+    return pts.map(n => `${Math.round(n.x * 2)},${Math.round(n.y * 2)}`).join('|') + `#${s.mode || ''}#${(s.scale || 0).toFixed(3)}@${Math.round((s.tx || 0) * 2)},${Math.round((s.ty || 0) * 2)}#${s.flight ? 'F' : ''}${s.animEdge ? 'A' : ''}`;
   });
-  const start = Date.now(); let prev = await snap(), same = 0;
+  const start = Date.now(); let prev = await snap(), since = Date.now();
   while (Date.now() - start < timeout) {
     await new Promise(r => setTimeout(r, gap));
     const cur = await snap();
-    if (cur && cur === prev) { if (++same >= 3) return true; } else { same = 0; prev = cur; }
+    if (cur && cur === prev) { if (Date.now() - since >= quietMs) return true; } else { prev = cur; since = Date.now(); }
   }
   return false;
 }

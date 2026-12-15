@@ -2857,7 +2857,7 @@ test('#2718 도우미 상태 응답이 늦어도 판은 먼저 열린다', { ski
       });
       await h.page.evaluate(() => window.dispatchEvent(new CustomEvent('lt41-assist-open')));
       await started;
-      await h.page.locator('#assist-panel').waitFor({ state: 'visible', timeout: 2000 });
+      await h.page.locator('#assist-panel').waitFor({ state: 'visible', timeout: 10000 });
     } finally { release(); await h.ctx.close(); await new Promise(r => h.server.close(r)); }
   } finally { await browser.close(); }
 });

@@ -85,7 +85,9 @@ test('#2237 첫 열 때 나무 전체 맞춤: 3·20·52개 × 1440·390 × 밤·
           assert.equal(first.inside, true, label + ' — 나무 경계 상자가 무대 안에 있다');
           assert.ok(first.fillW >= 0.85 || first.fillH >= 0.85, label + ` — 폭 ${first.fillW}·높이 ${first.fillH} 중 하나는 85% 이상이다`);
           // 뿌리로 → ⤢ 맞춤: 처음 맞춤 자리(이동·확대값)로 ±1px 안에서 돌아온다.
-          await frame.locator('#goRoot').click();
+          const goRootBtn = frame.locator('#goRoot');
+          if (await goRootBtn.isVisible().catch(() => false)) await goRootBtn.click();
+          else { await frame.locator('.lt-toolbar-more').click(); await goRootBtn.click(); }
           await page.waitForTimeout(450);
           assert.equal(await frame.evaluate(() => window.__LT_TREE_VIEW__.state.mode), 'root', label + ' — 뿌리로는 뿌리 보기다');
           await frame.locator('#goFit').click();
